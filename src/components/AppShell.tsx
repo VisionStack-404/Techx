@@ -115,19 +115,14 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         {/* 1. Streamlined Left Navigation Rail */}
         <header className="hidden sm:flex flex-col justify-between w-[72px] xl:w-[265px] shrink-0 sticky top-0 h-screen px-2 xl:px-3 py-2 select-none">
           <div className="flex flex-col items-center xl:items-start gap-1.5">
-            {/* Brand Mark (TXP Symbol + Tech+ Wordmark on wide viewports) */}
+            {/* Brand Mark (TXP Symbol only, X-style) */}
             <button
               type="button"
               onClick={() => navigateTo('home')}
-              aria-label="Go to Tech+ Home"
-              className="h-[52px] px-2 xl:px-3 rounded-full flex items-center justify-center hover:bg-tp-hover-strong transition-colors focus-visible:outline-2 focus-visible:outline-tp-accent"
+              aria-label="Go to Home"
+              className="h-[52px] w-[52px] rounded-full flex items-center justify-center hover:bg-tp-hover-strong transition-colors focus-visible:outline-2 focus-visible:outline-tp-accent"
             >
-              <span className="xl:hidden">
-                <TechPulseLogo size={32} showWordmark={false} />
-              </span>
-              <span className="hidden xl:inline-flex">
-                <TechPulseLogo size={32} showWordmark />
-              </span>
+              <TechPulseLogo size={32} showWordmark={false} />
             </button>
 
             {/* Primary 5-Destination Nav Stack */}
@@ -293,10 +288,10 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             <button
               type="button"
               onClick={() => navigateTo('home')}
-              aria-label="Tech+ Home"
-              className="flex items-center gap-1.5"
+              aria-label="Home"
+              className="flex items-center justify-center"
             >
-              <TechPulseLogo size={28} showWordmark />
+              <TechPulseLogo size={28} showWordmark={false} />
             </button>
 
             <div className="flex items-center gap-1">
@@ -334,8 +329,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                 onFocus={() => {
                   if (screen !== 'search') navigateTo('search');
                 }}
-                placeholder="Search Tech+"
-                aria-label="Search Tech+"
+                placeholder="Search"
+                aria-label="Search"
                 className="w-full bg-transparent text-[15px] text-tp-text placeholder:text-tp-text-secondary focus:outline-none"
               />
             </div>
@@ -445,7 +440,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             <button type="button" onClick={() => navigateTo('settings')} className="hover:underline">
               Settings
             </button>
-            <span>© 2026 Tech+</span>
+            <span>© 2026 TXP</span>
           </footer>
         </aside>
       </div>

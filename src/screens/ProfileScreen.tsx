@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { BookOpen, Calendar, Camera, Check, ImagePlus, MessageSquarePlus, RotateCcw, Settings, Users, X } from 'lucide-react';
+import { PostComposer } from '../components/PostComposer';
 import { SocialPostCard } from '../components/SocialPostCard';
 import { StickyXHeader, toHandle, VerifiedBadge } from '../components/XPrimitives';
 import { IMAGE_ASSETS } from '../data/curatedKnowledge';
@@ -290,21 +291,15 @@ export const ProfileScreen: React.FC = () => {
       {/* Tab Content */}
       {activeTab === 'posts' && (
         <section>
+          <PostComposer />
           {myPosts.length === 0 ? (
-            <div className="px-6 py-12 text-center space-y-3 border-b border-tp-border">
+            <div className="px-6 py-12 text-center space-y-2 border-b border-tp-border">
               <MessageSquarePlus className="w-6 h-6 text-tp-accent mx-auto" aria-hidden="true" />
               <p className="text-[15px] font-bold text-tp-text">Share your first tech post</p>
               <p className="text-[14px] text-tp-text-secondary max-w-sm mx-auto">
-                Updates you publish on the Home timeline appear here for your {followersCount}{' '}
+                Updates you write above appear here and in the feeds of your {followersCount}{' '}
                 followers.
               </p>
-              <button
-                type="button"
-                onClick={() => navigateTo('home')}
-                className="px-5 py-2 rounded-full bg-tp-accent text-white text-[14px] font-bold hover:bg-tp-accent-hover"
-              >
-                Write a post
-              </button>
             </div>
           ) : (
             <div>

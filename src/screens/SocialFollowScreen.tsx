@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Search, UserPlus, Users } from 'lucide-react';
+import { MessageSquarePlus, Search, UserPlus, Users } from 'lucide-react';
 import { FollowAccountRow } from '../components/FollowAccountRow';
+import { PostComposer } from '../components/PostComposer';
 import { StickyXHeader, toHandle } from '../components/XPrimitives';
 import { useTechPulse } from '../context/TechPulseContext';
 import { filterSocialAccounts } from '../utils/social';
@@ -22,6 +23,7 @@ export const SocialFollowScreen: React.FC = () => {
   } = useTechPulse();
 
   const [query, setQuery] = useState('');
+  const [composerOpen, setComposerOpen] = useState(false);
 
   const activePool = useMemo(() => {
     if (followTabMode === 'followers') return followersList;
@@ -37,6 +39,17 @@ export const SocialFollowScreen: React.FC = () => {
         title={preferences.displayName}
         subtitle={toHandle(preferences.displayName)}
         onBack={() => navigateTo('profile')}
+        rightSlot={
+          <button
+            type="button"
+            onClick={() => setComposerOpen((v) => !v)}
+            aria-expanded={composerOpen}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-tp-accent hover:bg-tp-accent-hover text-white text-[13px] font-bold transition-colors"
+          >
+            <MessageSquarePlus className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{composerOpen ? 'Close' : 'New Post'}</span>
+          </button>
+        }
       >
         <div
           className="grid grid-cols-3 h-[48px] border-t border-tp-border/40"
@@ -75,6 +88,10 @@ export const SocialFollowScreen: React.FC = () => {
           })}
         </div>
       </StickyXHeader>
+
+      {composerOpen && (
+        <PostComposer onPublished={() => setComposerOpen(false)} />
+      )}
 
       {/* Search People & Tech Creators */}
       <div className="px-4 py-2.5 border-b border-tp-border">
