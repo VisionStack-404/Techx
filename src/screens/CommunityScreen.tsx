@@ -16,10 +16,11 @@ import { IMAGE_ASSETS } from '../data/curatedKnowledge';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { useTechPulse } from '../context/TechPulseContext';
 import type { DiscussionPost } from '../types/techpulse';
+import { sanitizeFirestoreId } from '../utils/firebaseHelpers';
 import { formatRelativeTime, sanitizeExternalUrl } from '../utils/intelligence';
 
 export const CommunityScreen: React.FC = () => {
-  const { user, authReady, stories, selectedStoryId, preferences, signInWithGoogle, navigateTo } =
+  const { user, authReady, authError, stories, selectedStoryId, preferences, signInWithGoogle, navigateTo } =
     useTechPulse();
   const [storyFilter, setStoryFilter] = useState(
     selectedStoryId || stories[0]?.id || 'story-mcp-agent-interop'
@@ -96,6 +97,7 @@ export const CommunityScreen: React.FC = () => {
           return [...remote, ...prev.filter((p) => !ids.has(p.id))];
         });
       } catch (err) {
+        setErrorMsg('Unable to load cloud discussions right now.');
         handleFirestoreError(err, OperationType.LIST, 'discussions');
       }
     }
@@ -127,14 +129,19 @@ export const CommunityScreen: React.FC = () => {
 
     setSubmitting(true);
     const id = `disc-${Date.now()}`;
+    const rawStoryId =
+      storyFilter === 'all' ? stories[0]?.id || 'story-mcp-agent-interop' : storyFilter;
+    const safeStoryId = sanitizeFirestoreId(rawStoryId, 'story-mcp-agent-interop');
+    const safeAuthorName =
+      (preferences.displayName || user?.displayName || 'Reader').trim().slice(0, 60) || 'Reader';
     const newPost: DiscussionPost = {
       id,
       authorUid: user?.uid || 'guest-local',
-      authorName: (preferences.displayName || 'Reader').slice(0, 60),
-      storyId: storyFilter === 'all' ? stories[0].id : storyFilter,
+      authorName: safeAuthorName,
+      storyId: safeStoryId,
       kind,
       content: cleanContent,
-      githubUrl: safeRepo || undefined,
+      githubUrl: safeRepo ? safeRepo.slice(0, 300) : undefined,
       isReported: false,
       likesCount: 0,
       likedByMe: false,
@@ -160,10 +167,10 @@ export const CommunityScreen: React.FC = () => {
       setContent('');
       setGithubUrl('');
     } catch (err) {
+      setErrorMsg('Unable to submit post to cloud right now.');
       if (user) {
         handleFirestoreError(err, OperationType.CREATE, `discussions/${id}`);
       }
-      setErrorMsg('Unable to submit post.');
     } finally {
       setSubmitting(false);
     }
@@ -221,6 +228,15 @@ export const CommunityScreen: React.FC = () => {
           </button>
         )}
       </div>
+
+      {authError && (
+        <div
+          role="alert"
+          className="px-4 py-2.5 border-b border-tp-danger/30 bg-tp-danger/10 text-[13px] text-tp-danger"
+        >
+          {authError}
+        </div>
+      )}
 
       {/* Thread Topic Selector */}
       <div className="px-4 py-2.5 border-b border-tp-border flex items-center gap-2.5">

@@ -17,6 +17,7 @@ import { normalizeSocialHandle } from '../utils/social';
 export const ProfileScreen: React.FC = () => {
   const {
     user,
+    authError,
     preferences,
     updatePreferences,
     profileMedia,
@@ -186,6 +187,15 @@ export const ProfileScreen: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {authError && (
+          <p
+            role="alert"
+            className="mb-3 px-3.5 py-2 rounded-xl bg-tp-danger/10 border border-tp-danger/30 text-[13px] text-tp-danger"
+          >
+            {authError}
+          </p>
+        )}
 
         {/* Name, Handle, Bio */}
         <div className="space-y-0.5">

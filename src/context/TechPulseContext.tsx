@@ -32,22 +32,24 @@ import {
   LEARNING_MODULES,
 } from '../data/curatedKnowledge';
 import type { ConnectorHealth } from '../server/connectors';
-import type {
-  BriefingArchive,
-  LearningModule,
-  NotificationItem,
-  ProfileMedia,
-  ReadingHistoryEntry,
-  SavedCollection,
-  SavedItem,
-  ScreenId,
-  SocialAccount,
-  TechCategory,
-  TechStory,
-  TechTool,
-  TrendingItem,
-  UserPreferences,
-  UserSocialPost,
+import {
+  EXPERIENCE_LEVELS,
+  EXPLANATION_STYLES,
+  type BriefingArchive,
+  type LearningModule,
+  type NotificationItem,
+  type ProfileMedia,
+  type ReadingHistoryEntry,
+  type SavedCollection,
+  type SavedItem,
+  type ScreenId,
+  type SocialAccount,
+  type TechCategory,
+  type TechStory,
+  type TechTool,
+  type TrendingItem,
+  type UserPreferences,
+  type UserSocialPost,
 } from '../types/techpulse';
 import {
   buildFollowDocId,
@@ -59,6 +61,13 @@ import {
   SEEDED_SOCIAL_POSTS,
   validateSocialPostInput,
 } from '../utils/social';
+import {
+  extractReadingHistoryEntityId,
+  formatFirebaseAuthError,
+  inspectPublicProfileCompliance,
+  inspectUserDocCompliance,
+  sanitizeFirestoreId,
+} from '../utils/firebaseHelpers';
 
 const STORAGE_KEYS = {
   prefs: 'techpulse_prefs_v1',
@@ -112,10 +121,56 @@ function readStorage<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return fallback;
-    return JSON.parse(raw) as T;
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed !== null && parsed !== undefined ? (parsed as T) : fallback;
   } catch {
     return fallback;
   }
+}
+
+function readArrayStorage<T>(key: string, fallback: T[]): T[] {
+  const parsed = readStorage<unknown>(key, fallback);
+  return Array.isArray(parsed) ? (parsed as T[]) : fallback;
+}
+
+function sanitizePreferences(raw: Partial<UserPreferences> | null | undefined): UserPreferences {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const experienceLevel = EXPERIENCE_LEVELS.includes(src.experienceLevel as UserPreferences['experienceLevel'])
+    ? (src.experienceLevel as UserPreferences['experienceLevel'])
+    : DEFAULT_PREFS.experienceLevel;
+  const explanationStyle = EXPLANATION_STYLES.includes(src.explanationStyle as UserPreferences['explanationStyle'])
+    ? (src.explanationStyle as UserPreferences['explanationStyle'])
+    : DEFAULT_PREFS.explanationStyle;
+  const theme =
+    src.theme === 'dark' || src.theme === 'light' || src.theme === 'system'
+      ? src.theme
+      : DEFAULT_PREFS.theme;
+  const notificationFrequency =
+    src.notificationFrequency === 'daily' ||
+    src.notificationFrequency === 'important_only' ||
+    src.notificationFrequency === 'paused'
+      ? src.notificationFrequency
+      : DEFAULT_PREFS.notificationFrequency;
+
+  return {
+    ...DEFAULT_PREFS,
+    ...src,
+    displayName:
+      typeof src.displayName === 'string' && src.displayName.trim().length > 0
+        ? src.displayName.slice(0, 80)
+        : DEFAULT_PREFS.displayName,
+    interests: Array.isArray(src.interests)
+      ? src.interests.filter((item): item is TechCategory => typeof item === 'string').slice(0, 18)
+      : DEFAULT_PREFS.interests,
+    experienceLevel,
+    explanationStyle,
+    theme,
+    notificationFrequency,
+    readingSpeedWpm:
+      typeof src.readingSpeedWpm === 'number' && Number.isFinite(src.readingSpeedWpm)
+        ? src.readingSpeedWpm
+        : DEFAULT_PREFS.readingSpeedWpm,
+  };
 }
 
 function writeStorage<T>(key: string, value: T): void {
@@ -213,7 +268,7 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [authError, setAuthError] = useState<string | null>(null);
 
   const [preferences, setPreferences] = useState<UserPreferences>(() =>
-    readStorage(STORAGE_KEYS.prefs, DEFAULT_PREFS)
+    sanitizePreferences(readStorage<Partial<UserPreferences>>(STORAGE_KEYS.prefs, DEFAULT_PREFS))
   );
   const preferencesRef = useRef<UserPreferences>(preferences);
   preferencesRef.current = preferences;
@@ -230,7 +285,7 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [activeTopicFilter, setActiveTopicFilter] = useState<string>('All');
 
   const [liveStories, setLiveStories] = useState<TechStory[]>(() =>
-    readStorage<TechStory[]>(STORAGE_KEYS.cachedLiveFeed, [])
+    readArrayStorage<TechStory>(STORAGE_KEYS.cachedLiveFeed, [])
   );
   const [liveFeedLoading, setLiveFeedLoading] = useState(false);
   const [liveFeedError, setLiveFeedError] = useState<string | null>(null);
@@ -238,42 +293,48 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [lastIngestedAt, setLastIngestedAt] = useState<string | null>(null);
 
   const [collections, setCollections] = useState<SavedCollection[]>(() =>
-    readStorage(STORAGE_KEYS.collections, DEFAULT_COLLECTIONS)
+    readArrayStorage(STORAGE_KEYS.collections, DEFAULT_COLLECTIONS)
   );
   const [savedItems, setSavedItems] = useState<SavedItem[]>(() =>
-    readStorage(STORAGE_KEYS.saved, [])
+    readArrayStorage(STORAGE_KEYS.saved, [])
   );
   const savedItemsRef = useRef<SavedItem[]>(savedItems);
   savedItemsRef.current = savedItems;
   const [readingHistory, setReadingHistory] = useState<ReadingHistoryEntry[]>(() =>
-    readStorage(STORAGE_KEYS.history, [])
+    readArrayStorage(STORAGE_KEYS.history, [])
   );
+  const readingHistoryRef = useRef<ReadingHistoryEntry[]>(readingHistory);
+  readingHistoryRef.current = readingHistory;
   const [notifications, setNotifications] = useState<NotificationItem[]>(() =>
-    readStorage(STORAGE_KEYS.notifications, INITIAL_NOTIFICATIONS)
+    readArrayStorage(STORAGE_KEYS.notifications, INITIAL_NOTIFICATIONS)
   );
   const [recentSearches, setRecentSearches] = useState<string[]>(() =>
-    readStorage(STORAGE_KEYS.recentSearches, [
+    readArrayStorage(STORAGE_KEYS.recentSearches, [
       'AI agent frameworks',
       'KV cache compression',
       'GitHub Actions SHA pinning',
     ])
   );
   const [completedBriefingIds, setCompletedBriefingIds] = useState<string[]>(() =>
-    readStorage(STORAGE_KEYS.completedBriefings, ['briefing-2026-12-08'])
+    readArrayStorage(STORAGE_KEYS.completedBriefings, ['briefing-2026-12-08'])
   );
+  const completedBriefingIdsRef = useRef<string[]>(completedBriefingIds);
+  completedBriefingIdsRef.current = completedBriefingIds;
   const [completedModuleIds, setCompletedModuleIds] = useState<string[]>(() =>
-    readStorage(STORAGE_KEYS.completedModules, [])
+    readArrayStorage(STORAGE_KEYS.completedModules, [])
   );
+  const completedModuleIdsRef = useRef<string[]>(completedModuleIds);
+  completedModuleIdsRef.current = completedModuleIds;
 
   // Social Graph State
   const [followedAccountIds, setFollowedAccountIds] = useState<string[]>(() =>
-    readStorage(STORAGE_KEYS.followedAccounts, DEFAULT_FOLLOWED_ACCOUNT_IDS)
+    readArrayStorage(STORAGE_KEYS.followedAccounts, DEFAULT_FOLLOWED_ACCOUNT_IDS)
   );
   const followedAccountIdsRef = useRef<string[]>(followedAccountIds);
   followedAccountIdsRef.current = followedAccountIds;
 
   const [discoveredCreators, setDiscoveredCreators] = useState<SocialAccount[]>(() =>
-    readStorage(STORAGE_KEYS.discoveredCreators, [])
+    readArrayStorage(STORAGE_KEYS.discoveredCreators, [])
   );
   const [remoteProfiles, setRemoteProfiles] = useState<SocialAccount[]>([]);
   const [remoteFollowerUids, setRemoteFollowerUids] = useState<string[]>([]);
@@ -281,14 +342,14 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [selectedSocialProfileId, setSelectedSocialProfileId] = useState<string | null>(null);
 
   const [localSocialPosts, setLocalSocialPosts] = useState<UserSocialPost[]>(() =>
-    readStorage(STORAGE_KEYS.socialPosts, SEEDED_SOCIAL_POSTS)
+    readArrayStorage(STORAGE_KEYS.socialPosts, SEEDED_SOCIAL_POSTS)
   );
   const [remoteSocialPosts, setRemoteSocialPosts] = useState<UserSocialPost[]>([]);
   const [likedPostIds, setLikedPostIds] = useState<string[]>(() =>
-    readStorage(STORAGE_KEYS.socialPostLikes, [])
+    readArrayStorage(STORAGE_KEYS.socialPostLikes, [])
   );
   const [repostedPostIds, setRepostedPostIds] = useState<string[]>(() =>
-    readStorage(STORAGE_KEYS.socialPostReposts, [])
+    readArrayStorage(STORAGE_KEYS.socialPostReposts, [])
   );
 
   // Apply Dark / Light / System theme class on <html>
@@ -329,6 +390,158 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   useEffect(() => writeStorage(STORAGE_KEYS.socialPostLikes, likedPostIds), [likedPostIds]);
   useEffect(() => writeStorage(STORAGE_KEYS.socialPostReposts, repostedPostIds), [repostedPostIds]);
 
+  const ensureUserDoc = useCallback(async (currentUser: User, prefsSnapshot: UserPreferences) => {
+    const safePrefs = sanitizePreferences(prefsSnapshot);
+    const uid = currentUser.uid;
+    const userRef = doc(db, 'users', uid);
+    const safeName =
+      (
+        safePrefs.displayName ||
+        currentUser.displayName ||
+        currentUser.email?.split('@')[0] ||
+        'Tech+ Reader'
+      )
+        .trim()
+        .slice(0, 80) || 'Tech+ Reader';
+
+    const briefingsCompleted = Math.max(
+      0,
+      Math.min(100000, Math.round(completedBriefingIdsRef.current.length))
+    );
+    const articlesRead = Math.max(
+      0,
+      Math.min(
+        1000000,
+        Math.round(readingHistoryRef.current.filter((h) => h.itemType === 'article').length)
+      )
+    );
+    const modulesCompleted = Math.max(
+      0,
+      Math.min(100000, Math.round(completedModuleIdsRef.current.length))
+    );
+
+    const writeFreshUserDoc = async () => {
+      await setDoc(userRef, {
+        uid,
+        displayName: safeName,
+        email: (currentUser.email || '').slice(0, 160),
+        experienceLevel: safePrefs.experienceLevel,
+        explanationStyle: safePrefs.explanationStyle,
+        interests: safePrefs.interests.slice(0, 18),
+        theme: safePrefs.theme,
+        notificationFrequency: safePrefs.notificationFrequency,
+        briefingsCompleted,
+        articlesRead,
+        modulesCompleted,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    };
+
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) {
+      await writeFreshUserDoc();
+      return false;
+    }
+
+    const compliance = inspectUserDocCompliance(snap.data(), uid, {
+      displayName: safeName,
+      preferences: safePrefs,
+      briefingsCompleted,
+      articlesRead,
+      modulesCompleted,
+    });
+
+    if (compliance.status === 'recreate') {
+      await deleteDoc(userRef);
+      await writeFreshUserDoc();
+      return false;
+    }
+
+    if (compliance.status === 'patch') {
+      await updateDoc(userRef, {
+        ...(compliance.patchFields || {}),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    return true;
+  }, []);
+
+  const ensurePublicProfileDoc = useCallback(
+    async (currentUser: User, prefsSnapshot: UserPreferences, syncLatest = false) => {
+      const safePrefs = sanitizePreferences(prefsSnapshot);
+      const uid = currentUser.uid;
+      const pubRef = doc(db, 'publicProfiles', uid);
+      const safeName =
+        (
+          safePrefs.displayName ||
+          currentUser.displayName ||
+          currentUser.email?.split('@')[0] ||
+          'Tech+ Reader'
+        )
+          .trim()
+          .slice(0, 80) || 'Tech+ Reader';
+      const safeHandle = normalizeSocialHandle(safeName);
+      const safeBio = (safePrefs.bio || '').slice(0, 160);
+      const safeBannerPreset = (safePrefs.bannerPresetId || 'txp-horizon').trim().slice(0, 40) || 'txp-horizon';
+      const avatarHint =
+        currentUser.photoURL && currentUser.photoURL.startsWith('http')
+          ? currentUser.photoURL.slice(0, 300)
+          : '';
+
+      const writeFreshPubDoc = async () => {
+        await setDoc(pubRef, {
+          uid,
+          displayName: safeName,
+          handle: safeHandle,
+          bio: safeBio,
+          ...(avatarHint ? { avatarHint } : {}),
+          bannerPresetId: safeBannerPreset,
+          isDiscoverable: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      };
+
+      const pubSnap = await getDoc(pubRef);
+      if (!pubSnap.exists()) {
+        await writeFreshPubDoc();
+        return;
+      }
+
+      const compliance = inspectPublicProfileCompliance(pubSnap.data(), uid, {
+        displayName: safeName,
+        handle: safeHandle,
+        bio: safeBio,
+        bannerPresetId: safeBannerPreset,
+      });
+
+      if (compliance.status === 'recreate') {
+        await deleteDoc(pubRef);
+        await writeFreshPubDoc();
+        return;
+      }
+
+      if (compliance.status === 'patch' || syncLatest) {
+        await updateDoc(pubRef, {
+          ...(compliance.patchFields || {}),
+          ...(syncLatest
+            ? {
+                displayName: safeName,
+                handle: safeHandle,
+                bio: safeBio,
+                bannerPresetId: safeBannerPreset,
+                isDiscoverable: true,
+              }
+            : {}),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    },
+    []
+  );
+
   // Sync Firebase Auth & hydrate Firestore profile/collections when authenticated
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
@@ -337,205 +550,287 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       if (!nextUser) return;
 
+      setAuthError(null);
+
+      if (!nextUser.emailVerified) {
+        setAuthError('Verify your Google account email to sync your data with Firestore.');
+        return;
+      }
+
       const uid = nextUser.uid;
       const userRef = doc(db, 'users', uid);
 
-      try {
-        const snap = await getDoc(userRef);
-        if (snap.exists()) {
-          const data = snap.data();
-          setPreferences((prev) => ({
-            ...prev,
-            displayName: typeof data.displayName === 'string' ? data.displayName : prev.displayName,
-            email: typeof data.email === 'string' ? data.email : nextUser.email || undefined,
-            experienceLevel: data.experienceLevel || prev.experienceLevel,
-            explanationStyle: data.explanationStyle || prev.explanationStyle,
-            interests: Array.isArray(data.interests) ? (data.interests as TechCategory[]) : prev.interests,
-            theme: data.theme || prev.theme,
-            notificationFrequency: data.notificationFrequency || prev.notificationFrequency,
-            onboardingCompleted: true,
-            interestsCompleted: true,
-          }));
-        } else {
-          const cur = preferencesRef.current;
-          const initialName = (nextUser.displayName || nextUser.email?.split('@')[0] || cur.displayName || 'Tech+ Reader').slice(0, 80);
-          await setDoc(userRef, {
-            uid,
-            displayName: initialName,
-            email: (nextUser.email || '').slice(0, 160),
-            experienceLevel: cur.experienceLevel,
-            explanationStyle: cur.explanationStyle,
-            interests: cur.interests.slice(0, 18),
-            theme: cur.theme,
-            notificationFrequency: cur.notificationFrequency,
-            briefingsCompleted: completedBriefingIds.length,
-            articlesRead: readingHistory.filter((h) => h.itemType === 'article').length,
-            modulesCompleted: completedModuleIds.length,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          setPreferences((prev) => ({
-            ...prev,
-            displayName: initialName,
-            email: nextUser.email || undefined,
-          }));
+      const reportSyncStep = async (op: OperationType, path: string, fn: () => Promise<void>) => {
+        try {
+          await fn();
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error);
+          setAuthError((prev) => prev || `Cloud sync error on ${path}: ${msg}`);
+          handleFirestoreError(error, op, path);
         }
+      };
 
-        // Load user's saved collections & saved items (bounded query with where ownerUid == uid)
-        const colQ = query(
-          collection(db, 'users', uid, 'collections'),
-          where('ownerUid', '==', uid),
-          limit(30)
-        );
-        const colSnap = await getDocs(colQ);
-        if (!colSnap.empty) {
-          const loadedCols: SavedCollection[] = colSnap.docs.map((d) => ({
-            id: d.id,
-            name: String(d.data().name || 'Collection'),
-            description: String(d.data().description || ''),
-            createdAt: new Date().toISOString(),
-          }));
-          setCollections((prev) => {
-            const existingIds = new Set(loadedCols.map((c) => c.id));
-            return [...loadedCols, ...prev.filter((p) => !existingIds.has(p.id))];
-          });
-        }
+      await Promise.allSettled([
+        reportSyncStep(OperationType.GET, `users/${uid}`, async () => {
+          const snap = await getDoc(userRef);
+          let nextPrefs = preferencesRef.current;
 
-        const savedQ = query(
-          collection(db, 'users', uid, 'savedItems'),
-          where('ownerUid', '==', uid),
-          limit(50)
-        );
-        const savedSnap = await getDocs(savedQ);
-        if (!savedSnap.empty) {
-          const loadedItems: SavedItem[] = savedSnap.docs.map((d) => {
-            const data = d.data();
-            return {
+          if (snap.exists()) {
+            const data = snap.data();
+            nextPrefs = sanitizePreferences({
+              ...nextPrefs,
+              displayName:
+                typeof data.displayName === 'string' ? data.displayName : nextPrefs.displayName,
+              email: typeof data.email === 'string' ? data.email : nextUser.email || undefined,
+              experienceLevel: data.experienceLevel || nextPrefs.experienceLevel,
+              explanationStyle: data.explanationStyle || nextPrefs.explanationStyle,
+              interests: Array.isArray(data.interests)
+                ? (data.interests as TechCategory[])
+                : nextPrefs.interests,
+              theme: data.theme || nextPrefs.theme,
+              notificationFrequency:
+                data.notificationFrequency || nextPrefs.notificationFrequency,
+              onboardingCompleted: true,
+              interestsCompleted: true,
+            });
+            preferencesRef.current = nextPrefs;
+            setPreferences(nextPrefs);
+          }
+
+          const existed = await ensureUserDoc(nextUser, nextPrefs);
+          if (!existed) {
+            const initialName =
+              (
+                nextUser.displayName ||
+                nextUser.email?.split('@')[0] ||
+                nextPrefs.displayName ||
+                'Tech+ Reader'
+              )
+                .trim()
+                .slice(0, 80) || 'Tech+ Reader';
+            nextPrefs = sanitizePreferences({
+              ...nextPrefs,
+              displayName: initialName,
+              email: nextUser.email || undefined,
+            });
+            preferencesRef.current = nextPrefs;
+            setPreferences(nextPrefs);
+          }
+
+          // Hydrate non-PII publicProfile (bio + bannerPresetId) and ensure compliance
+          const pubRef = doc(db, 'publicProfiles', uid);
+          const pubSnap = await getDoc(pubRef);
+          if (pubSnap.exists()) {
+            const pubData = pubSnap.data();
+            nextPrefs = sanitizePreferences({
+              ...nextPrefs,
+              bio: typeof pubData.bio === 'string' ? pubData.bio : nextPrefs.bio,
+              bannerPresetId:
+                typeof pubData.bannerPresetId === 'string' && pubData.bannerPresetId.length > 0
+                  ? pubData.bannerPresetId
+                  : nextPrefs.bannerPresetId,
+            });
+            preferencesRef.current = nextPrefs;
+            setPreferences(nextPrefs);
+          }
+          await ensurePublicProfileDoc(nextUser, nextPrefs, false);
+        }),
+      ]);
+
+      // Hydrate subcollections & community graph independently so one query never blocks others
+      await Promise.allSettled([
+        reportSyncStep(OperationType.LIST, `users/${uid}/collections`, async () => {
+          const colQ = query(
+            collection(db, 'users', uid, 'collections'),
+            where('ownerUid', '==', uid),
+            limit(30)
+          );
+          const colSnap = await getDocs(colQ);
+          if (!colSnap.empty) {
+            const loadedCols: SavedCollection[] = colSnap.docs.map((d) => ({
               id: d.id,
-              itemType: data.itemType,
-              itemId: String(data.itemId),
-              title: String(data.title),
-              subtitle: String(data.subtitle || ''),
-              category: String(data.category),
-              collectionId: String(data.collectionId || 'col-ai-eng'),
-              url: data.url ? String(data.url) : undefined,
-              savedAt: new Date().toISOString(),
-            };
-          });
-          setSavedItems(loadedItems);
-        }
-
-        // Sync user's non-PII publicProfile for social discovery & followers
-        const curPrefs = preferencesRef.current;
-        const pubName = (
-          nextUser.displayName ||
-          curPrefs.displayName ||
-          nextUser.email?.split('@')[0] ||
-          'Tech+ Reader'
-        ).slice(0, 80);
-        const pubRef = doc(db, 'publicProfiles', uid);
-        const pubSnap = await getDoc(pubRef);
-        const avatarHint =
-          nextUser.photoURL && nextUser.photoURL.startsWith('http')
-            ? nextUser.photoURL.slice(0, 300)
-            : '';
-        if (!pubSnap.exists()) {
-          await setDoc(pubRef, {
-            uid,
-            displayName: pubName,
-            handle: normalizeSocialHandle(pubName),
-            bio: (curPrefs.bio || '').slice(0, 160),
-            ...(avatarHint ? { avatarHint } : {}),
-            bannerPresetId: (curPrefs.bannerPresetId || 'txp-horizon').slice(0, 40),
-            isDiscoverable: true,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-
-        // Load discoverable Tech+ members
-        const pubQ = query(
-          collection(db, 'publicProfiles'),
-          where('isDiscoverable', '==', true),
-          limit(40)
-        );
-        const pubListSnap = await getDocs(pubQ);
-        const loadedProfiles: SocialAccount[] = pubListSnap.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            uid: String(data.uid || d.id),
-            displayName: String(data.displayName || 'Tech+ Member'),
-            handle: String(data.handle || normalizeSocialHandle(String(data.displayName || 'member'))),
-            bio: String(data.bio || 'Tech+ community member'),
-            category: 'Artificial Intelligence',
-            avatarUrl: typeof data.avatarHint === 'string' && data.avatarHint ? data.avatarHint : undefined,
-            bannerPresetId: String(data.bannerPresetId || 'txp-horizon'),
-            accountKind: 'member',
-            verified: false,
-            followersCount: 1,
-            followingCount: 1,
-            isRealUser: true,
-          };
-        });
-        setRemoteProfiles(loadedProfiles);
-
-        // Load user's outgoing following edges & incoming follower edges
-        const followingQ = query(
-          collection(db, 'follows'),
-          where('followerUid', '==', uid),
-          limit(100)
-        );
-        const followingSnap = await getDocs(followingQ);
-        if (!followingSnap.empty) {
-          const remoteTargetIds = followingSnap.docs.map((d) => String(d.data().targetUid));
-          setFollowedAccountIds((prev) => Array.from(new Set([...prev, ...remoteTargetIds])));
-        }
-
-        const followersQ = query(
-          collection(db, 'follows'),
-          where('targetUid', '==', uid),
-          limit(100)
-        );
-        const followersSnap = await getDocs(followersQ);
-        setRemoteFollowerUids(followersSnap.docs.map((d) => String(d.data().followerUid)));
-
-        // Load visible socialPosts from Firestore community
-        const postsQ = query(
-          collection(db, 'socialPosts'),
-          where('isVisible', '==', true),
-          limit(40)
-        );
-        const postsSnap = await getDocs(postsQ);
-        if (!postsSnap.empty) {
-          const loadedPosts: UserSocialPost[] = postsSnap.docs.map((d) => {
-            const data = d.data();
-            return {
-              id: d.id,
-              authorUid: String(data.authorUid),
-              authorName: String(data.authorName || 'Tech+ Member'),
-              authorHandle: String(data.authorHandle || '@techplus'),
-              content: String(data.content || ''),
-              category: (data.category as TechCategory) || 'Artificial Intelligence',
-              linkUrl: typeof data.linkUrl === 'string' && data.linkUrl ? data.linkUrl : undefined,
+              name: String(d.data().name || 'Collection'),
+              description: String(d.data().description || ''),
               createdAt:
-                data.createdAt && typeof data.createdAt.toDate === 'function'
-                  ? data.createdAt.toDate().toISOString()
+                d.data().createdAt && typeof d.data().createdAt.toDate === 'function'
+                  ? d.data().createdAt.toDate().toISOString()
                   : new Date().toISOString(),
-              likesCount: 0,
-              repostsCount: 0,
+            }));
+            setCollections((prev) => {
+              const existingIds = new Set(loadedCols.map((c) => c.id));
+              return [...loadedCols, ...prev.filter((p) => !existingIds.has(p.id))];
+            });
+          }
+        }),
+
+        reportSyncStep(OperationType.LIST, `users/${uid}/savedItems`, async () => {
+          const savedQ = query(
+            collection(db, 'users', uid, 'savedItems'),
+            where('ownerUid', '==', uid),
+            limit(50)
+          );
+          const savedSnap = await getDocs(savedQ);
+          if (!savedSnap.empty) {
+            const loadedItems: SavedItem[] = savedSnap.docs.map((d) => {
+              const data = d.data();
+              return {
+                id: d.id,
+                itemType: data.itemType,
+                itemId: String(data.itemId),
+                title: String(data.title),
+                subtitle: String(data.subtitle || ''),
+                category: String(data.category),
+                collectionId: String(data.collectionId || 'col-ai-eng'),
+                url: data.url ? String(data.url) : undefined,
+                savedAt:
+                  data.savedAt && typeof data.savedAt.toDate === 'function'
+                    ? data.savedAt.toDate().toISOString()
+                    : new Date().toISOString(),
+              };
+            });
+            setSavedItems(loadedItems);
+          }
+        }),
+
+        reportSyncStep(OperationType.LIST, `users/${uid}/readingHistory`, async () => {
+          const histQ = query(
+            collection(db, 'users', uid, 'readingHistory'),
+            where('ownerUid', '==', uid),
+            limit(50)
+          );
+          const histSnap = await getDocs(histQ);
+          if (!histSnap.empty) {
+            const loadedHistory: ReadingHistoryEntry[] = histSnap.docs
+              .map((d) => {
+                const data = d.data();
+                const itemType = (
+                  data.itemType === 'briefing' || data.itemType === 'module'
+                    ? data.itemType
+                    : 'article'
+                ) as ReadingHistoryEntry['itemType'];
+                return {
+                  id: d.id,
+                  itemType,
+                  itemId: extractReadingHistoryEntityId(String(data.itemId || d.id), itemType),
+                  title: String(data.title || 'Tech+ Reading'),
+                  category: (String(data.category || 'Artificial Intelligence') as TechCategory),
+                  durationMinutes:
+                    typeof data.durationMinutes === 'number' ? data.durationMinutes : 3,
+                  completedAt:
+                    data.completedAt && typeof data.completedAt.toDate === 'function'
+                      ? data.completedAt.toDate().toISOString()
+                      : new Date().toISOString(),
+                };
+              })
+              .sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt));
+
+            setReadingHistory((prev) => {
+              const seen = new Set(loadedHistory.map((h) => h.id));
+              return [...loadedHistory, ...prev.filter((p) => !seen.has(p.id))].slice(0, 100);
+            });
+
+            const remoteBriefings = loadedHistory
+              .filter((h) => h.itemType === 'briefing')
+              .map((h) => h.itemId);
+            if (remoteBriefings.length > 0) {
+              setCompletedBriefingIds((prev) => Array.from(new Set([...prev, ...remoteBriefings])));
+            }
+
+            const remoteModules = loadedHistory
+              .filter((h) => h.itemType === 'module')
+              .map((h) => h.itemId);
+            if (remoteModules.length > 0) {
+              setCompletedModuleIds((prev) => Array.from(new Set([...prev, ...remoteModules])));
+            }
+          }
+        }),
+
+        reportSyncStep(OperationType.LIST, 'publicProfiles', async () => {
+          const pubQ = query(
+            collection(db, 'publicProfiles'),
+            where('isDiscoverable', '==', true),
+            limit(40)
+          );
+          const pubListSnap = await getDocs(pubQ);
+          const loadedProfiles: SocialAccount[] = pubListSnap.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              uid: String(data.uid || d.id),
+              displayName: String(data.displayName || 'Tech+ Member'),
+              handle: String(data.handle || normalizeSocialHandle(String(data.displayName || 'member'))),
+              bio: String(data.bio || 'Tech+ community member'),
+              category: 'Artificial Intelligence',
+              avatarUrl:
+                typeof data.avatarHint === 'string' && data.avatarHint ? data.avatarHint : undefined,
+              bannerPresetId: String(data.bannerPresetId || 'txp-horizon'),
+              accountKind: 'member',
+              verified: false,
+              followersCount: 1,
+              followingCount: 1,
+              isRealUser: true,
             };
           });
-          setRemoteSocialPosts(loadedPosts);
-        }
-      } catch (error) {
-        handleFirestoreError(error, OperationType.GET, `users/${uid}`);
-      }
+          setRemoteProfiles(loadedProfiles);
+        }),
+
+        reportSyncStep(OperationType.LIST, 'follows', async () => {
+          const followingQ = query(
+            collection(db, 'follows'),
+            where('followerUid', '==', uid),
+            limit(100)
+          );
+          const followingSnap = await getDocs(followingQ);
+          if (!followingSnap.empty) {
+            const remoteTargetIds = followingSnap.docs.map((d) => String(d.data().targetUid));
+            setFollowedAccountIds((prev) => Array.from(new Set([...prev, ...remoteTargetIds])));
+          }
+
+          const followersQ = query(
+            collection(db, 'follows'),
+            where('targetUid', '==', uid),
+            limit(100)
+          );
+          const followersSnap = await getDocs(followersQ);
+          setRemoteFollowerUids(followersSnap.docs.map((d) => String(d.data().followerUid)));
+        }),
+
+        reportSyncStep(OperationType.LIST, 'socialPosts', async () => {
+          const postsQ = query(
+            collection(db, 'socialPosts'),
+            where('isVisible', '==', true),
+            limit(40)
+          );
+          const postsSnap = await getDocs(postsQ);
+          if (!postsSnap.empty) {
+            const loadedPosts: UserSocialPost[] = postsSnap.docs.map((d) => {
+              const data = d.data();
+              return {
+                id: d.id,
+                authorUid: String(data.authorUid),
+                authorName: String(data.authorName || 'Tech+ Member'),
+                authorHandle: String(data.authorHandle || '@techplus'),
+                content: String(data.content || ''),
+                category: (data.category as TechCategory) || 'Artificial Intelligence',
+                linkUrl:
+                  typeof data.linkUrl === 'string' && data.linkUrl ? data.linkUrl : undefined,
+                createdAt:
+                  data.createdAt && typeof data.createdAt.toDate === 'function'
+                    ? data.createdAt.toDate().toISOString()
+                    : new Date().toISOString(),
+                likesCount: 0,
+                repostsCount: 0,
+              };
+            });
+            setRemoteSocialPosts(loadedPosts);
+          }
+        }),
+      ]);
     });
 
     return () => unsub();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [ensurePublicProfileDoc, ensureUserDoc]);
 
   const refreshLiveFeed = useCallback(async (force = false) => {
     setLiveFeedLoading(true);
@@ -573,14 +868,19 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       await signInWithPopup(auth, googleProvider);
       return true;
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Google sign-in failed');
+      const hostname = typeof window !== 'undefined' ? window.location.hostname : undefined;
+      setAuthError(formatFirebaseAuthError(err, hostname));
       return false;
     }
   }, []);
 
   const signOutUser = useCallback(async () => {
+    setAuthError(null);
     try {
       await signOut(auth);
+      setRemoteProfiles([]);
+      setRemoteFollowerUids([]);
+      setRemoteSocialPosts([]);
       setPreferences((prev) => ({
         ...prev,
         email: undefined,
@@ -590,38 +890,9 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, []);
 
-  const ensureUserDoc = useCallback(async (currentUser: User, prefsSnapshot: UserPreferences) => {
-    const uid = currentUser.uid;
-    const userRef = doc(db, 'users', uid);
-    const snap = await getDoc(userRef);
-    if (snap.exists()) return true;
-    const safeName = (
-      prefsSnapshot.displayName ||
-      currentUser.displayName ||
-      currentUser.email?.split('@')[0] ||
-      'Reader'
-    ).slice(0, 80);
-    await setDoc(userRef, {
-      uid,
-      displayName: safeName,
-      email: (currentUser.email || '').slice(0, 160),
-      experienceLevel: prefsSnapshot.experienceLevel,
-      explanationStyle: prefsSnapshot.explanationStyle,
-      interests: prefsSnapshot.interests.slice(0, 18),
-      theme: prefsSnapshot.theme,
-      notificationFrequency: prefsSnapshot.notificationFrequency,
-      briefingsCompleted: 0,
-      articlesRead: 0,
-      modulesCompleted: 0,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    return false;
-  }, []);
-
   const updatePreferences = useCallback(
     async (patch: Partial<UserPreferences>) => {
-      const nextPrefs: UserPreferences = { ...preferencesRef.current, ...patch };
+      const nextPrefs = sanitizePreferences({ ...preferencesRef.current, ...patch });
       preferencesRef.current = nextPrefs;
       setPreferences(nextPrefs);
 
@@ -629,12 +900,15 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const currentUser = auth.currentUser;
         const uid = currentUser.uid;
         const userRef = doc(db, 'users', uid);
-        const safeName = (
-          nextPrefs.displayName ||
-          currentUser.displayName ||
-          currentUser.email?.split('@')[0] ||
-          'Reader'
-        ).slice(0, 80);
+        const safeName =
+          (
+            nextPrefs.displayName ||
+            currentUser.displayName ||
+            currentUser.email?.split('@')[0] ||
+            'Tech+ Reader'
+          )
+            .trim()
+            .slice(0, 80) || 'Tech+ Reader';
 
         try {
           const existed = await ensureUserDoc(currentUser, nextPrefs);
@@ -649,24 +923,14 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               updatedAt: serverTimestamp(),
             });
           }
-          // Keep public social profile in sync with displayName / bio / bannerPresetId
-          const pubRef = doc(db, 'publicProfiles', uid);
-          const pubSnap = await getDoc(pubRef);
-          if (pubSnap.exists()) {
-            await updateDoc(pubRef, {
-              displayName: safeName,
-              handle: normalizeSocialHandle(safeName),
-              bio: (nextPrefs.bio || '').slice(0, 160),
-              bannerPresetId: (nextPrefs.bannerPresetId || 'txp-horizon').slice(0, 40),
-              updatedAt: serverTimestamp(),
-            });
-          }
+          await ensurePublicProfileDoc(currentUser, nextPrefs, true);
         } catch (error) {
+          setAuthError('Unable to sync your profile preferences to Firestore right now.');
           handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
         }
       }
     },
-    [ensureUserDoc]
+    [ensurePublicProfileDoc, ensureUserDoc]
   );
 
   const updateProfileMedia = useCallback((patch: Partial<ProfileMedia>) => {
@@ -700,16 +964,21 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const toggleSaveItem = useCallback(
     async (item: Omit<SavedItem, 'id' | 'savedAt'>) => {
       const existing = savedItems.find((s) => s.itemId === item.itemId);
-      const safeDocId = item.itemId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120) || 'item';
+      const safeDocId = sanitizeFirestoreId(item.itemId, 'item');
+      const safeTitle = (item.title || '').trim().slice(0, 220) || 'Untitled Tech Update';
+      const safeCategory =
+        (item.category || '').trim().slice(0, 80) || 'Artificial Intelligence';
+      const safeCollectionId = (item.collectionId || 'col-ai-eng').slice(0, 128);
 
       if (existing) {
         setSavedItems((prev) => prev.filter((s) => s.itemId !== item.itemId));
         if (auth.currentUser) {
           const uid = auth.currentUser.uid;
+          const deleteId = sanitizeFirestoreId(existing.id, safeDocId);
           try {
-            await deleteDoc(doc(db, 'users', uid, 'savedItems', existing.id));
+            await deleteDoc(doc(db, 'users', uid, 'savedItems', deleteId));
           } catch (error) {
-            handleFirestoreError(error, OperationType.DELETE, `users/${uid}/savedItems/${existing.id}`);
+            handleFirestoreError(error, OperationType.DELETE, `users/${uid}/savedItems/${deleteId}`);
           }
         }
         return;
@@ -718,6 +987,9 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const newEntry: SavedItem = {
         ...item,
         id: safeDocId,
+        title: safeTitle,
+        category: safeCategory,
+        collectionId: safeCollectionId,
         savedAt: new Date().toISOString(),
       };
       setSavedItems((prev) => [newEntry, ...prev]);
@@ -731,10 +1003,10 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             ownerUid: uid,
             itemType: item.itemType,
             itemId: safeDocId,
-            title: item.title.slice(0, 220),
+            title: safeTitle,
             subtitle: (item.subtitle || '').slice(0, 360),
-            category: item.category.slice(0, 80),
-            collectionId: item.collectionId.slice(0, 128),
+            category: safeCategory,
+            collectionId: safeCollectionId,
             url: (item.url || '').slice(0, 500),
             savedAt: serverTimestamp(),
           });
@@ -780,7 +1052,7 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const matched = savedItemsRef.current.find(
       (item) => item.itemId === itemId || item.id === itemId
     );
-    const targetDocId = matched?.id || itemId;
+    const targetDocId = sanitizeFirestoreId(matched?.id || itemId, 'item');
 
     const nextItems = savedItemsRef.current.map((item) =>
       item.itemId === itemId || item.id === itemId ? { ...item, collectionId } : item
@@ -789,52 +1061,97 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setSavedItems(nextItems);
 
     if (auth.currentUser) {
-      const uid = auth.currentUser.uid;
+      const currentUser = auth.currentUser;
+      const uid = currentUser.uid;
+      const itemRef = doc(db, 'users', uid, 'savedItems', targetDocId);
       try {
-        await updateDoc(doc(db, 'users', uid, 'savedItems', targetDocId), {
-          collectionId: collectionId.slice(0, 128),
-        });
+        await ensureUserDoc(currentUser, preferencesRef.current);
+        const snap = await getDoc(itemRef);
+        if (snap.exists()) {
+          await updateDoc(itemRef, {
+            collectionId: collectionId.slice(0, 128),
+          });
+        } else if (matched) {
+          await setDoc(itemRef, {
+            ownerUid: uid,
+            itemType: matched.itemType,
+            itemId: targetDocId,
+            title: (matched.title || '').trim().slice(0, 220) || 'Untitled Tech Update',
+            subtitle: (matched.subtitle || '').slice(0, 360),
+            category: (matched.category || '').trim().slice(0, 80) || 'Artificial Intelligence',
+            collectionId: collectionId.slice(0, 128),
+            url: (matched.url || '').slice(0, 500),
+            savedAt: serverTimestamp(),
+          });
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/savedItems/${targetDocId}`);
       }
     }
-  }, []);
+  }, [ensureUserDoc]);
 
   const recordReadCompletion = useCallback(
     async (entry: Omit<ReadingHistoryEntry, 'id' | 'completedAt'>) => {
-      const historyId = `${entry.itemType}-${entry.itemId}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
+      const historyId = sanitizeFirestoreId(`${entry.itemType}-${entry.itemId}`, 'history_item');
+      const safeTitle = (entry.title || '').trim().slice(0, 220) || 'Tech+ Reading';
+      const safeCategory =
+        (entry.category || '').trim().slice(0, 80) || 'Artificial Intelligence';
       const record: ReadingHistoryEntry = {
         ...entry,
+        title: safeTitle,
+        category: safeCategory as TechCategory,
         id: historyId,
         completedAt: new Date().toISOString(),
       };
 
-      setReadingHistory((prev) => {
-        if (prev.some((p) => p.id === historyId)) return prev;
-        return [record, ...prev].slice(0, 100);
-      });
+      const nextHistory = readingHistoryRef.current.some((p) => p.id === historyId)
+        ? readingHistoryRef.current
+        : [record, ...readingHistoryRef.current].slice(0, 100);
+      readingHistoryRef.current = nextHistory;
+      setReadingHistory(nextHistory);
 
-      if (entry.itemType === 'briefing') {
-        setCompletedBriefingIds((prev) => (prev.includes(entry.itemId) ? prev : [...prev, entry.itemId]));
-      }
-      if (entry.itemType === 'module') {
-        setCompletedModuleIds((prev) => (prev.includes(entry.itemId) ? prev : [...prev, entry.itemId]));
-      }
+      const nextBriefings =
+        entry.itemType === 'briefing' && !completedBriefingIdsRef.current.includes(entry.itemId)
+          ? [...completedBriefingIdsRef.current, entry.itemId]
+          : completedBriefingIdsRef.current;
+      completedBriefingIdsRef.current = nextBriefings;
+      setCompletedBriefingIds(nextBriefings);
+
+      const nextModules =
+        entry.itemType === 'module' && !completedModuleIdsRef.current.includes(entry.itemId)
+          ? [...completedModuleIdsRef.current, entry.itemId]
+          : completedModuleIdsRef.current;
+      completedModuleIdsRef.current = nextModules;
+      setCompletedModuleIds(nextModules);
 
       if (auth.currentUser) {
         const currentUser = auth.currentUser;
         const uid = currentUser.uid;
         try {
           await ensureUserDoc(currentUser, preferencesRef.current);
-          await setDoc(doc(db, 'users', uid, 'readingHistory', historyId), {
-            ownerUid: uid,
-            itemType: entry.itemType,
-            itemId: historyId,
-            title: entry.title.slice(0, 220),
-            category: entry.category.slice(0, 80),
-            durationMinutes: Math.max(0, Math.min(600, Math.round(entry.durationMinutes))),
-            completedAt: serverTimestamp(),
-          });
+          const histRef = doc(db, 'users', uid, 'readingHistory', historyId);
+          // readingHistory rule forbids updates (allow update: if false), so only create if absent
+          const existingHist = await getDoc(histRef);
+          if (!existingHist.exists()) {
+            await setDoc(histRef, {
+              ownerUid: uid,
+              itemType: entry.itemType,
+              itemId: historyId,
+              title: safeTitle,
+              category: safeCategory,
+              durationMinutes: Math.max(0, Math.min(600, Math.round(entry.durationMinutes || 0))),
+              completedAt: serverTimestamp(),
+            });
+            await updateDoc(doc(db, 'users', uid), {
+              briefingsCompleted: Math.max(0, Math.min(100000, nextBriefings.length)),
+              articlesRead: Math.max(
+                0,
+                Math.min(1000000, nextHistory.filter((h) => h.itemType === 'article').length)
+              ),
+              modulesCompleted: Math.max(0, Math.min(100000, nextModules.length)),
+              updatedAt: serverTimestamp(),
+            });
+          }
         } catch (error) {
           handleFirestoreError(error, OperationType.CREATE, `users/${uid}/readingHistory/${historyId}`);
         }
@@ -865,6 +1182,9 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
     preferencesRef.current = DEFAULT_PREFS;
     savedItemsRef.current = [];
+    readingHistoryRef.current = [];
+    completedBriefingIdsRef.current = [];
+    completedModuleIdsRef.current = [];
     followedAccountIdsRef.current = DEFAULT_FOLLOWED_ACCOUNT_IDS;
     setProfileMedia({});
     setPreferences(DEFAULT_PREFS);
@@ -876,13 +1196,20 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setCompletedModuleIds([]);
     setFollowedAccountIds(DEFAULT_FOLLOWED_ACCOUNT_IDS);
     setDiscoveredCreators([]);
+    setRemoteProfiles([]);
+    setRemoteFollowerUids([]);
+    setRemoteSocialPosts([]);
     setLocalSocialPosts(SEEDED_SOCIAL_POSTS);
     setLikedPostIds([]);
     setRepostedPostIds([]);
+    setAuthError(null);
     if (auth.currentUser) {
       const uid = auth.currentUser.uid;
       try {
-        await deleteDoc(doc(db, 'users', uid));
+        await Promise.all([
+          deleteDoc(doc(db, 'users', uid)),
+          deleteDoc(doc(db, 'publicProfiles', uid)),
+        ]);
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
       }
@@ -940,8 +1267,12 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     if (auth.currentUser) {
       const uid = auth.currentUser.uid;
-      if (account.uid === uid) return;
-      const edgeId = buildFollowDocId(uid, account.uid);
+      const targetUid = sanitizeFirestoreId(account.uid, 'creator');
+      if (targetUid === uid) return;
+      const safeName = (account.displayName || '').trim().slice(0, 80) || 'Tech+ Creator';
+      const safeHandle =
+        (account.handle || '').trim().slice(0, 36) || normalizeSocialHandle(safeName);
+      const edgeId = buildFollowDocId(uid, targetUid);
       const edgeRef = doc(db, 'follows', edgeId);
       try {
         if (currentlyFollowed) {
@@ -949,10 +1280,10 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         } else {
           await setDoc(edgeRef, {
             followerUid: uid,
-            targetUid: account.uid.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128) || 'creator',
+            targetUid,
             targetType: account.accountKind === 'member' ? 'user' : 'creator',
-            targetName: account.displayName.slice(0, 80),
-            targetHandle: account.handle.slice(0, 36),
+            targetName: safeName,
+            targetHandle: safeHandle,
             createdAt: serverTimestamp(),
           });
         }
@@ -1022,8 +1353,12 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return { ok: false, error: check.error };
       }
       const authorUid = auth.currentUser?.uid || 'local-user';
-      const authorName = preferencesRef.current.displayName || 'Guest Explorer';
-      const authorHandle = normalizeSocialHandle(authorName);
+      const authorName =
+        (preferencesRef.current.displayName || user?.displayName || 'Tech+ Reader')
+          .trim()
+          .slice(0, 80) || 'Tech+ Reader';
+      const authorHandle = normalizeSocialHandle(authorName).slice(0, 36);
+      const safeCategory = (category || 'Artificial Intelligence').slice(0, 60);
       const postId = `post_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
       const createdPost: UserSocialPost = {
@@ -1033,7 +1368,7 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         authorHandle,
         authorAvatarUrl: profileMedia.avatarDataUrl || user?.photoURL || undefined,
         content: check.content,
-        category,
+        category: safeCategory as TechCategory,
         linkUrl: check.linkUrl,
         createdAt: new Date().toISOString(),
         likesCount: 0,
@@ -1045,10 +1380,10 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         try {
           await setDoc(doc(db, 'socialPosts', postId), {
             authorUid,
-            authorName: authorName.slice(0, 80),
-            authorHandle: authorHandle.slice(0, 36),
+            authorName,
+            authorHandle,
             content: check.content.slice(0, 500),
-            category: category.slice(0, 60),
+            category: safeCategory,
             ...(check.linkUrl ? { linkUrl: check.linkUrl.slice(0, 500) } : {}),
             isVisible: true,
             createdAt: serverTimestamp(),
@@ -1060,7 +1395,7 @@ export const TechPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       return { ok: true };
     },
-    [profileMedia.avatarDataUrl, user?.photoURL]
+    [profileMedia.avatarDataUrl, user?.displayName, user?.photoURL]
   );
 
   const toggleLikeSocialPost = useCallback((postId: string) => {

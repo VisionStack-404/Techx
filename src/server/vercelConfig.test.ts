@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { VercelLikeRequest, VercelLikeResponse } from './vercelAdapter';
+import { extractGeminiError } from './aiHandlers';
 import explainHandler from '../../api/ai/explain';
 import deepDiveHandler from '../../api/ai/deep-dive';
 import liveFeedHandler from '../../api/feed/live';
@@ -132,3 +133,26 @@ test('all backend and Vercel API relative imports use explicit .js ESM extension
     }
   }
 });
+
+test('extractGeminiError parses GenAI JSON errors into clean status codes and messages', () => {
+  const busy = extractGeminiError(
+    new Error(
+      '{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}'
+    )
+  );
+  assert.equal(busy.status, 503);
+  assert.match(busy.message, /temporarily busy/i);
+
+  const quota = extractGeminiError(
+    new Error('{"error":{"code":429,"message":"RESOURCE_EXHAUSTED","status":"RESOURCE_EXHAUSTED"}}')
+  );
+  assert.equal(quota.status, 429);
+  assert.match(quota.message, /quota|rate limit/i);
+
+  const invalidKey = extractGeminiError(
+    new Error('{"error":{"code":400,"message":"API_KEY_INVALID"}}')
+  );
+  assert.equal(invalidKey.status, 400);
+  assert.match(invalidKey.message, /GEMINI_API_KEY/);
+});
+

@@ -34,20 +34,25 @@ export const PostComposer: React.FC<PostComposerProps> = ({
         if (posting) return;
         setPostError(null);
         setPosting(true);
-        const res = await publishSocialPost(
-          postText,
-          postCategory,
-          showLinkInput ? postLink : undefined
-        );
-        setPosting(false);
-        if (!res.ok) {
-          setPostError(res.error || 'Unable to publish post.');
-          return;
+        try {
+          const res = await publishSocialPost(
+            postText,
+            postCategory,
+            showLinkInput ? postLink : undefined
+          );
+          if (!res.ok) {
+            setPostError(res.error || 'Unable to publish post.');
+            return;
+          }
+          setPostText('');
+          setPostLink('');
+          setShowLinkInput(false);
+          onPublished?.();
+        } catch {
+          setPostError('Unable to sync post to Firebase right now.');
+        } finally {
+          setPosting(false);
         }
-        setPostText('');
-        setPostLink('');
-        setShowLinkInput(false);
-        onPublished?.();
       }}
       className="px-4 py-3 border-b border-tp-border flex gap-3"
     >

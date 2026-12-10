@@ -13,6 +13,7 @@ import {
 export const SettingsScreen: React.FC = () => {
   const {
     user,
+    authError,
     signInWithGoogle,
     signOutUser,
     preferences,
@@ -85,6 +86,14 @@ export const SettingsScreen: React.FC = () => {
               </button>
             )}
           </div>
+          {authError && (
+            <p
+              role="alert"
+              className="px-3.5 py-2 rounded-xl bg-tp-danger/10 border border-tp-danger/30 text-[13px] text-tp-danger"
+            >
+              {authError}
+            </p>
+          )}
         </section>
 
         {/* Personalization */}
