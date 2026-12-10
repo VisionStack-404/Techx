@@ -1,0 +1,6 @@
+{
+  "name": "TechPulse",
+  "description": "Technology, understood. An AI-powered technology intelligence, news clustering, and interactive learning platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

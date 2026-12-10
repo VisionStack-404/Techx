@@ -1,0 +1,130 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --tp-bg: #ffffff;
+  --tp-bg-secondary: #f7f9f9;
+  --tp-card: #ffffff;
+  --tp-elevated: #eff3f4;
+  --tp-hover: rgba(15, 20, 25, 0.03);
+  --tp-hover-strong: rgba(15, 20, 25, 0.1);
+  --tp-accent: #1d9bf0;
+  --tp-accent-hover: #1a8cd8;
+  --tp-accent-secondary: #7856ff;
+  --tp-success: #00ba7c;
+  --tp-warning: #d97706;
+  --tp-danger: #f91880;
+  --tp-text: #0f1419;
+  --tp-text-secondary: #536471;
+  --tp-border: #eff3f4;
+  --tp-thread-line: #cfd9de;
+  --tp-btn-light-bg: #0f1419;
+  --tp-btn-light-text: #ffffff;
+}
+
+.dark {
+  --tp-bg: #000000;
+  --tp-bg-secondary: #16181c;
+  --tp-card: #000000;
+  --tp-elevated: #202327;
+  --tp-hover: rgba(231, 233, 234, 0.03);
+  --tp-hover-strong: rgba(239, 243, 244, 0.1);
+  --tp-accent: #1d9bf0;
+  --tp-accent-hover: #1a8cd8;
+  --tp-accent-secondary: #7856ff;
+  --tp-success: #00ba7c;
+  --tp-warning: #ffd400;
+  --tp-danger: #f91880;
+  --tp-text: #e7e9ea;
+  --tp-text-secondary: #71767b;
+  --tp-border: #2f3336;
+  --tp-thread-line: #333639;
+  --tp-btn-light-bg: #eff3f4;
+  --tp-btn-light-text: #0f1419;
+}
+
+@theme {
+  --color-tp-bg: var(--tp-bg);
+  --color-tp-bg-secondary: var(--tp-bg-secondary);
+  --color-tp-card: var(--tp-card);
+  --color-tp-elevated: var(--tp-elevated);
+  --color-tp-hover: var(--tp-hover);
+  --color-tp-hover-strong: var(--tp-hover-strong);
+  --color-tp-accent: var(--tp-accent);
+  --color-tp-accent-hover: var(--tp-accent-hover);
+  --color-tp-accent-secondary: var(--tp-accent-secondary);
+  --color-tp-success: var(--tp-success);
+  --color-tp-warning: var(--tp-warning);
+  --color-tp-danger: var(--tp-danger);
+  --color-tp-text: var(--tp-text);
+  --color-tp-text-secondary: var(--tp-text-secondary);
+  --color-tp-border: var(--tp-border);
+  --color-tp-thread-line: var(--tp-thread-line);
+  --color-tp-btn-light-bg: var(--tp-btn-light-bg);
+  --color-tp-btn-light-text: var(--tp-btn-light-text);
+
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, "Plus Jakarta Sans", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--tp-bg);
+    color: var(--tp-text);
+    color-scheme: light dark;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Minimal scrollbar matching X dark aesthetic */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--tp-border);
+  border-radius: 9999px;
+}
+
+/* Hide scrollbars on horizontal X chip rails where clean swipe suffices */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes pulse-wave {
+  0%, 100% {
+    transform: scaleY(0.85);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scaleY(1.1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

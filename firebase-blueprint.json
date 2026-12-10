@@ -1,0 +1,431 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile, personalization preferences, and learning settings",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "experienceLevel": {
+          "type": "string",
+          "enum": ["Beginner / Fresher", "Intermediate", "Advanced", "Professional"]
+        },
+        "explanationStyle": {
+          "type": "string",
+          "enum": ["Simple explanations", "Balanced technical explanations", "Deep technical explanations"]
+        },
+        "interests": {
+          "type": "array",
+          "description": "Up to 18 selected technology categories"
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["dark", "light", "system"]
+        },
+        "notificationFrequency": {
+          "type": "string",
+          "enum": ["daily", "important_only", "paused"]
+        },
+        "briefingsCompleted": {
+          "type": "integer"
+        },
+        "articlesRead": {
+          "type": "integer"
+        },
+        "modulesCompleted": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "experienceLevel", "explanationStyle", "interests", "theme", "notificationFrequency", "briefingsCompleted", "articlesRead", "modulesCompleted", "createdAt", "updatedAt"]
+    },
+    "SavedCollection": {
+      "title": "SavedCollection",
+      "description": "User-created knowledge collection for organizing saved intelligence",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerUid", "name", "description", "createdAt", "updatedAt"]
+    },
+    "SavedItem": {
+      "title": "SavedItem",
+      "description": "Saved article, tool, research item, learning module, or briefing",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemType": {
+          "type": "string",
+          "enum": ["article", "tool", "research", "module", "briefing"]
+        },
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 220
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 360
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "collectionId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "savedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerUid", "itemType", "itemId", "title", "category", "collectionId", "savedAt"]
+    },
+    "ReadingHistoryEntry": {
+      "title": "ReadingHistoryEntry",
+      "description": "Recorded completion of an article, briefing, or learning module",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemType": {
+          "type": "string",
+          "enum": ["article", "briefing", "module"]
+        },
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 220
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "durationMinutes": {
+          "type": "integer"
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerUid", "itemType", "itemId", "title", "category", "durationMinutes", "completedAt"]
+    },
+    "DiscussionPost": {
+      "title": "DiscussionPost",
+      "description": "Community discussion comment, question, or GitHub share attached to a story or topic",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "storyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["comment", "question", "github_share"]
+        },
+        "content": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1200
+        },
+        "githubUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "parentId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "isReported": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["authorUid", "authorName", "storyId", "kind", "content", "isReported", "createdAt", "updatedAt"]
+    },
+    "DiscussionLike": {
+      "title": "DiscussionLike",
+      "description": "Per-user upvote marker on a discussion post",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Discoverable non-PII social profile for Tech+ users (email strictly excluded)",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "handle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^@[a-z0-9_]+$"
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "avatarHint": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "bannerPresetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "isDiscoverable": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "handle", "bio", "bannerPresetId", "isDiscoverable", "createdAt", "updatedAt"]
+    },
+    "FollowEdge": {
+      "title": "FollowEdge",
+      "description": "Directed social follow relationship from followerUid to targetUid",
+      "type": "object",
+      "properties": {
+        "followerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["user", "creator"]
+        },
+        "targetName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "targetHandle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 36
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["followerUid", "targetUid", "targetType", "targetName", "targetHandle", "createdAt"]
+    },
+    "SocialPost": {
+      "title": "SocialPost",
+      "description": "User-authored short technology post published on the Tech+ social timeline",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "authorHandle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 36
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "linkUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "isVisible": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["authorUid", "authorName", "authorHandle", "content", "category", "isVisible", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and personalization settings, readable and writable only by owner"
+    },
+    "/users/{userId}/collections/{collectionId}": {
+      "schema": { "$ref": "#/entities/SavedCollection" },
+      "description": "User's custom saved knowledge collections"
+    },
+    "/users/{userId}/savedItems/{itemId}": {
+      "schema": { "$ref": "#/entities/SavedItem" },
+      "description": "User's saved knowledge items"
+    },
+    "/users/{userId}/readingHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/ReadingHistoryEntry" },
+      "description": "User's reading and learning completion history"
+    },
+    "/discussions/{discussionId}": {
+      "schema": { "$ref": "#/entities/DiscussionPost" },
+      "description": "Community comments, questions, and GitHub project shares"
+    },
+    "/discussions/{discussionId}/likes/{likeUid}": {
+      "schema": { "$ref": "#/entities/DiscussionLike" },
+      "description": "Individual user likes on a discussion post"
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Discoverable non-PII social profile cards for Tech+ users"
+    },
+    "/follows/{followId}": {
+      "schema": { "$ref": "#/entities/FollowEdge" },
+      "description": "Social follower/following edges between users and creators"
+    },
+    "/socialPosts/{postId}": {
+      "schema": { "$ref": "#/entities/SocialPost" },
+      "description": "User-authored posts published to the Tech+ social feed"
+    }
+  }
+}

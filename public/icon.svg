@@ -1,0 +1,15 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="#000000" stroke="#2F3336" stroke-width="8" />
+  <!-- + Accent Spark -->
+  <path d="M402 82V130M378 106H426" stroke="#1D9BF0" stroke-width="18" stroke-linecap="round" />
+  <!-- Geometric TXP Monogram -->
+  <!-- T -->
+  <path d="M78 176H182M130 176V312" stroke="#E7E9EA" stroke-width="28" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- X -->
+  <path d="M208 176L302 312" stroke="#E7E9EA" stroke-width="28" stroke-linecap="round" />
+  <path d="M302 176L208 312" stroke="#1D9BF0" stroke-width="28" stroke-linecap="round" />
+  <!-- P -->
+  <path d="M336 312V176H394C424 176 442 194 442 219C442 244 424 262 394 262H336" stroke="#E7E9EA" stroke-width="28" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- TechPulse Wave -->
+  <path d="M74 386H174L208 338L246 426L284 352L314 386H438" stroke="#1D9BF0" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" />
+</svg>
