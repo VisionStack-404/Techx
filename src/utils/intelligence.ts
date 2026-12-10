@@ -9,7 +9,7 @@ import type {
   TechStory,
   TopicFilter,
   UserPreferences,
-} from '../types/techpulse';
+} from '../types/techpulse.js';
 
 export function sanitizeExternalUrl(raw?: string): string | null {
   if (!raw || typeof raw !== 'string') return null;

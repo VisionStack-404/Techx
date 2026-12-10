@@ -1,9 +1,9 @@
-import { runLiveIngestionPipeline } from '../../src/server/pipeline';
+import { runLiveIngestionPipeline } from '../../src/server/pipeline.js';
 import {
   sendJson,
   type VercelLikeRequest,
   type VercelLikeResponse,
-} from '../../src/server/vercelAdapter';
+} from '../../src/server/vercelAdapter.js';
 
 export default async function handler(req: VercelLikeRequest, res: VercelLikeResponse) {
   if (req.method !== 'GET') {

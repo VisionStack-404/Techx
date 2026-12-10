@@ -2,8 +2,8 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
-import { handleDeepDiveRequest, handleExplainRequest } from './src/server/aiHandlers';
-import { runLiveIngestionPipeline } from './src/server/pipeline';
+import { handleDeepDiveRequest, handleExplainRequest } from './src/server/aiHandlers.js';
+import { runLiveIngestionPipeline } from './src/server/pipeline.js';
 
 const PORT = 3000;
 

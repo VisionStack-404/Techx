@@ -3,12 +3,12 @@ import type {
   SourceChannelType,
   StoryCardType,
   TechCategory,
-} from '../types/techpulse';
+} from '../types/techpulse.js';
 import {
   classifyTopicAndGroup,
   sanitizeExternalUrl,
   truncateAtWordBoundary,
-} from '../utils/intelligence';
+} from '../utils/intelligence.js';
 
 export interface ConnectorHealth {
   sourceId: string;
@@ -181,10 +181,10 @@ export const hackerNewsConnector: SourceConnector = {
   async fetchRecords() {
     const [topRes, bestRes] = await Promise.all([
       fetch('https://hacker-news.firebaseio.com/v0/topstories.json', {
-        signal: AbortSignal.timeout(4500),
+        signal: AbortSignal.timeout(3500),
       }),
       fetch('https://hacker-news.firebaseio.com/v0/beststories.json', {
-        signal: AbortSignal.timeout(4500),
+        signal: AbortSignal.timeout(3500),
       }),
     ]);
     if (!topRes.ok) throw new Error(`HN HTTP ${topRes.status}`);
@@ -192,14 +192,25 @@ export const hackerNewsConnector: SourceConnector = {
     const bestIds = bestRes.ok ? ((await bestRes.json()) as number[]) : [];
     const mergedIds = Array.from(new Set([...topIds.slice(0, 18), ...bestIds.slice(0, 10)])).slice(0, 24);
 
+    interface HackerNewsItem {
+      id: number;
+      type?: string;
+      title?: string;
+      url?: string;
+      by?: string;
+      time?: number;
+      score?: number;
+      descendants?: number;
+    }
+
     const items = await Promise.all(
-      mergedIds.map(async (id) => {
+      mergedIds.map(async (id): Promise<HackerNewsItem | null> => {
         try {
           const res = await fetch(`https://hacker-news.firebaseio.com/v0/item/${id}.json`, {
-            signal: AbortSignal.timeout(3500),
+            signal: AbortSignal.timeout(2500),
           });
           if (!res.ok) return null;
-          return res.json();
+          return (await res.json()) as HackerNewsItem;
         } catch {
           return null;
         }
@@ -245,7 +256,7 @@ export const arxivConnector: SourceConnector = {
   async fetchRecords() {
     const res = await fetch(
       'https://export.arxiv.org/api/query?search_query=cat:cs.AI+OR+cat:cs.LG+OR+cat:cs.SE&sortBy=submittedDate&sortOrder=descending&max_results=16',
-      { signal: AbortSignal.timeout(5500) }
+      { signal: AbortSignal.timeout(4000) }
     );
     if (!res.ok) throw new Error(`arXiv HTTP ${res.status}`);
     const xml = await res.text();
@@ -280,7 +291,7 @@ export const githubConnector: SourceConnector = {
               Accept: 'application/vnd.github+json',
               'User-Agent': 'TechPlus-Aggregator',
             },
-            signal: AbortSignal.timeout(5000),
+            signal: AbortSignal.timeout(4000),
           });
           if (!res.ok) return [];
           const data = (await res.json()) as {

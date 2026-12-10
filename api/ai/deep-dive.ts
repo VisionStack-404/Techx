@@ -1,10 +1,10 @@
-import { handleDeepDiveRequest, type DeepDiveRequestBody } from '../../src/server/aiHandlers';
+import { handleDeepDiveRequest, type DeepDiveRequestBody } from '../../src/server/aiHandlers.js';
 import {
   readJsonBody,
   sendJson,
   type VercelLikeRequest,
   type VercelLikeResponse,
-} from '../../src/server/vercelAdapter';
+} from '../../src/server/vercelAdapter.js';
 
 export default async function handler(req: VercelLikeRequest, res: VercelLikeResponse) {
   if (req.method !== 'POST') {

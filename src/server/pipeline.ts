@@ -3,15 +3,15 @@ import type {
   SourceChannelType,
   StorySourceLink,
   TechStory,
-} from '../types/techpulse';
+} from '../types/techpulse.js';
 import {
   calculateReadingTimeMinutes,
   clusterSourceRecords,
   computeStorySignals,
   evaluateEvidenceStatus,
   mapCategoryToTopicGroup,
-} from '../utils/intelligence';
-import { SOURCE_CONNECTORS, type ConnectorHealth } from './connectors';
+} from '../utils/intelligence.js';
+import { SOURCE_CONNECTORS, type ConnectorHealth } from './connectors.js';
 
 export interface LiveIngestionResult {
   stories: TechStory[];

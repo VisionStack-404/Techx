@@ -105,3 +105,30 @@ test('Vercel serverless handlers enforce HTTP methods and input validation', asy
     process.env.GEMINI_API_KEY = prevKey;
   }
 });
+
+test('all backend and Vercel API relative imports use explicit .js ESM extensions', () => {
+  const targetFiles = [
+    'api/feed/live.ts',
+    'api/ai/explain.ts',
+    'api/ai/deep-dive.ts',
+    'src/server/pipeline.ts',
+    'src/server/connectors.ts',
+    'src/server/aiHandlers.ts',
+    'src/server/vercelAdapter.ts',
+    'src/utils/intelligence.ts',
+    'server.ts',
+  ];
+
+  const relativeImportRegex = /from\s+['"](\.[^'"]+)['"]/g;
+  for (const relPath of targetFiles) {
+    const content = fs.readFileSync(path.resolve(process.cwd(), relPath), 'utf8');
+    let match: RegExpExecArray | null;
+    while ((match = relativeImportRegex.exec(content)) !== null) {
+      const specifier = match[1];
+      assert.ok(
+        specifier.endsWith('.js'),
+        `Relative import "${specifier}" in ${relPath} must end with .js for Node.js ESM`
+      );
+    }
+  }
+});
